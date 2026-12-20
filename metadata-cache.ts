@@ -1,5 +1,5 @@
 // metadata-cache.ts - Persistent MCP metadata cache
-import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
+import { existsSync, statSync, readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { getAgentPath } from "./agent-dir.ts";
 import { createHash } from "node:crypto";
@@ -20,8 +20,8 @@ import type {
   ServerEntry,
   ToolMetadata,
   PromptMetadata,
-} from "./types.ts";
-import { createToolSelectorCandidateIndex, EXECUTOR_APP_TOOL_CAP, formatPromptCommandName, formatToolName, getToolNameCandidates, isServerDisabled, isToolAllowed, resolveToolPrefix, resolveUniqueNameOwnership, type ToolPrefix, type ToolSelectorCandidateIndex } from "./types.ts";
+} from "./adapter-types.ts";
+import { createToolSelectorCandidateIndex, EXECUTOR_APP_TOOL_CAP, formatPromptCommandName, formatToolName, getToolNameCandidates, isServerDisabled, isToolAllowed, resolveToolPrefix, resolveUniqueNameOwnership, type ToolPrefix, type ToolSelectorCandidateIndex } from "./adapter-types.ts";
 import { resourceNameToToolName } from "./resource-tools.ts";
 import {
   extractToolAnnotations,
@@ -43,14 +43,33 @@ export function getMetadataCachePath(): string {
   return getAgentPath("mcp-cache.json");
 }
 
-export function loadMetadataCache(): MetadataCache | null {
+interface StartupCache {
+  config: McpConfig;
+  previous?: { key: string; cache: WeakRef<MetadataCache> };
+}
+
+export function loadMetadataCache(startup?: StartupCache): MetadataCache | null {
+  if (startup && !Object.values(startup.config.mcpServers).some(entry => !isServerDisabled(entry))) {
+    return { version: CACHE_VERSION, servers: {} };
+  }
   const cachePath = getMetadataCachePath();
   if (!existsSync(cachePath)) return null;
   try {
+    let key: string | undefined;
+    if (startup) {
+      const stat = statSync(cachePath, { bigint: true });
+      key = `${cachePath}:${stat.dev}:${stat.ino}:${stat.ctimeNs}:${stat.mtimeNs}:${stat.size}`;
+      const previous = startup.previous;
+      if (previous?.key === key) {
+        const cache = previous.cache.deref();
+        if (cache) return cache;
+      }
+    }
     const raw = JSON.parse(readFileSync(cachePath, "utf-8"));
     if (!raw || typeof raw !== "object") return null;
     if (raw.version !== CACHE_VERSION) return null;
     if (!raw.servers || typeof raw.servers !== "object") return null;
+    if (startup && key) startup.previous = { key, cache: new WeakRef(raw) };
     return raw as MetadataCache;
   } catch {
     return null;

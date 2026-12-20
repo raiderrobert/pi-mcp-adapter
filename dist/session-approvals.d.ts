@@ -28,7 +28,7 @@ export declare function createSessionApprovalWriter(appendEntry: (customType: st
 export declare function rememberToolApproval(state: McpExtensionState, serverName: string, toolMeta: Pick<ToolMetadata, "originalName" | "inputSchema" | "resourceUri" | "uiResourceUri">, args: unknown): void;
 /** Bind broad consent to this configured server, not a replacement with the same name. */
 export declare function getServerApprovalIdentity(state: McpExtensionState, serverName: string): {
-    definition: import("./types.ts").ServerEntry;
+    definition: import("./adapter-types.ts").ServerEntry;
     hash: string;
 } | undefined;
 export declare function restoreSessionApprovalState(state: McpExtensionState, branchEntries: readonly unknown[]): void;

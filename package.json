@@ -120,6 +120,7 @@
     "pi-builtin-mcp.ts",
     "mcp-setup-panel.ts",
     "types.ts",
+    "adapter-types.ts",
     "ui-stream-types.ts",
     "ui-tool-visibility.ts",
     "ui-app-bridge-helpers.ts",

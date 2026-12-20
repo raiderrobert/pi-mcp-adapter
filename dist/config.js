@@ -12,7 +12,7 @@ import { loadPackageMcpConfigs } from "./package-mcp-loader.js";
 import { validateExtractionSettings } from "./extraction-settings.js";
 import { validateSemanticSearchSettings } from "./semantic-settings.js";
 import { parseScriptTools } from "./script-tools.js";
-import { configuredTransports, formatServerNamespace, isServerDisabled } from "./types.js";
+import { configuredTransports, formatServerNamespace, isServerDisabled } from "./adapter-types.js";
 import { interpolateEnvVars, parseJsonWithComments, providerAuthUrlError, stripUtf8Bom, toStringRecord } from "./utils.js";
 const GENERIC_GLOBAL_CONFIG_PATH = join(homedir(), ".config", "mcp", "mcp.json");
 const AGENTS_GLOBAL_CONFIG_PATHS = [

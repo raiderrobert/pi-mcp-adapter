@@ -1,8 +1,15 @@
-import type { CachedExecutorAppTool, CachedPrompt, CachedResource, CachedTool, McpConfig, McpTool, McpResource, McpPrompt, MetadataCache, ServerCacheEntry, ServerEntry, ToolMetadata, PromptMetadata } from "./types.ts";
-import { type ToolPrefix, type ToolSelectorCandidateIndex } from "./types.ts";
+import type { CachedExecutorAppTool, CachedPrompt, CachedResource, CachedTool, McpConfig, McpTool, McpResource, McpPrompt, MetadataCache, ServerCacheEntry, ServerEntry, ToolMetadata, PromptMetadata } from "./adapter-types.ts";
+import { type ToolPrefix, type ToolSelectorCandidateIndex } from "./adapter-types.ts";
 export type { CachedPrompt, CachedResource, CachedTool, MetadataCache, ServerCacheEntry } from "./types.ts";
 export declare function getMetadataCachePath(): string;
-export declare function loadMetadataCache(): MetadataCache | null;
+interface StartupCache {
+    config: McpConfig;
+    previous?: {
+        key: string;
+        cache: WeakRef<MetadataCache>;
+    };
+}
+export declare function loadMetadataCache(startup?: StartupCache): MetadataCache | null;
 /**
  * The cache plus what this session already listed. Private or zero-TTL listings are never
  * persisted as valid, but this session's own listing still counts for this session.

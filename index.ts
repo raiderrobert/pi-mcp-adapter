@@ -1,10 +1,10 @@
 import { registerProtocolBridge } from "./runtime-protocol.ts";
 export { registerMcpProtocol, MCP_PROTOCOL_EVENT, type McpProtocolDefinition, type McpProtocol, type McpProtocolSession, type McpProtocolStream, type McpProtocolWatch, type McpProtocolEnd } from "./runtime-protocol.ts";
-import { withFileMutationQueue, type AgentToolResult, type AgentToolUpdateCallback, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type RegisteredMcpServer, type ToolInfo } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, AgentToolUpdateCallback, ExtensionAPI, ExtensionContext, ExtensionToolContext, RegisteredMcpServer, ToolInfo } from "@earendil-works/pi-coding-agent";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
 import type { McpExtensionState } from "./state.ts";
-import { isServerDisabled, type CachedTool, type DirectToolSpec, type McpAdapterOptions, type McpConfig, type PromptMetadata, type ServerEntry } from "./types.ts";
+import { isServerDisabled, type CachedTool, type DirectToolSpec, type McpAdapterOptions, type McpConfig, type PromptMetadata, type ServerEntry } from "./adapter-types.ts";
 import type { McpOAuthRuntime } from "./mcp-auth-flow.ts";
 import type { NestedCallHandOff } from "./proxy-modes.ts";
 import type { ExtractField } from "./extraction.ts";
@@ -62,7 +62,7 @@ export {
   type McpToolApprovalHandlerResult,
   type McpToolApprovalOrigin,
   type McpToolApprovalRequest,
-} from "./types.ts";
+} from "./adapter-types.ts";
 
 const loadCoreRuntime = createRetryableLoader(() => import("./init.ts"));
 const loadOAuthRuntime = createRetryableLoader(() => import("./mcp-auth-flow.ts"));
@@ -271,6 +271,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
   if (!programmaticConfig) setPiMcpConfigEnabled(piSupportsMcp(pi));
   let state: McpExtensionState | null = null;
   let sessionCtx: ExtensionContext | null = null;
+  let idleConfig: McpConfig | undefined;
   let releaseSdkWarnings: (() => void) | undefined;
   let initPromise: Promise<McpExtensionState> | null = null;
   let initStartedPromise: Promise<void> | null = null;
@@ -429,7 +430,8 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
   const earlyConfig = programmaticConfig
     ? resolveConfiguredClaudePluginMcp(cloneMcpConfig(sessionConfig), process.cwd())
     : excludeProjectServersAtLoadTime(loadMcpConfig(earlyConfigPath));
-  const earlyCache = loadMetadataCache();
+  const startupCache = { config: earlyConfig };
+  const earlyCache = loadMetadataCache(startupCache);
   const envRaw = process.env.MCP_DIRECT_TOOLS;
   const envDirectToolOverride = parseEnvDirectToolOverride(envRaw);
   const namespaceEnvOverride = resolveNamespaceEnvOverride(envRaw, envDirectToolOverride);
@@ -1131,7 +1133,9 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
       if (hasProjectServerDefinitions(loadedConfig) || hasProjectScriptToolDefinitions(loadedConfig)) return undefined;
       config = loadedConfig;
     }
-    const cache = loadMetadataCache();
+    const cache = runtimeServers.size || piRegistered.length
+      ? loadMetadataCache()
+      : loadMetadataCache({ ...startupCache, config });
     const enabledServers = Object.values(config.mcpServers).filter((definition) => !isServerDisabled(definition));
     if (enabledServers.some((definition) => definition.lifecycle === "eager" || definition.lifecycle === "keep-alive")) return undefined;
     if (envRaw !== undefined && envRaw !== "__none__"
@@ -1222,6 +1226,9 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
     const snapshotDefinition = structuredClone(definition);
     const entry: ServerEntry = { ...structuredClone(snapshotDefinition), directTools: false };
     runtimeServers.set(name, { definition: snapshotDefinition, entry });
+    if (!state && sessionCtx && (entry.lifecycle === "keep-alive" || entry.lifecycle === "eager")) {
+      void ensureSessionRuntime(sessionCtx);
+    }
     const registeredState = state;
     if (registeredState) {
       registeredState.config.mcpServers[name] = entry;
@@ -1439,6 +1446,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
     pi.on("mcp_servers_change", async (event, ctx) => {
       piRegistered = event.servers;
       if (state) await applyPiMcpServers(state, ctx);
+      else if (sessionCtx && piRegistered.length) await ensureSessionRuntime(sessionCtx);
     });
   }
 
@@ -1490,6 +1498,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
       owner.addCleanup(() => cleanupMaterializedBinaryResources(owner.signal));
       assertRuntimeGuard(guard);
       const initialization = core.initializeMcp(pi, ctx, owner, {
+        ...(idleConfig ? { loadedConfig: idleConfig } : {}),
         ...(programmaticConfig || options.configPath !== undefined
           ? {
               ...(earlyConfigPath !== undefined ? { configPath: earlyConfigPath } : {}),
@@ -1705,6 +1714,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
 
   pi.on("session_start", async (_event, ctx) => {
     sessionCtx = null;
+    idleConfig = undefined;
     if (ctx.mode === "tui") releaseSdkWarnings ??= routeSdkWarningsToLog();
     // A host that embeds the adapter with its own config ships it inside another package; its users never installed this one.
     if (options.config === undefined && options.configPath === undefined) {
@@ -1788,6 +1798,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
       const deferredSnapshot = hasTasksToResume(ctx) ? undefined : getDeferredSessionSnapshot(ctx.cwd);
       if (deferredSnapshot) {
         const { config, cache, enabledServerCount } = deferredSnapshot;
+        if (!programmaticConfig && enabledServerCount === 0) idleConfig = config;
         sessionScriptToolIssues = deferredSnapshot.scriptToolIssues;
         const directResult = syncDirectTools(config, cache);
         syncDeferredTools(config, cache, directResult.reservedDirectNames, directResult.specs);
@@ -1797,7 +1808,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
         // Pi cannot unregister commands. Wait until cwd is authoritative, and
         // under the opt-in wait for live metadata, before exposing prompts.
         if (config.settings?.deferWithMissingMetadata !== true) {
-          registerPromptCommands(resolveCachedPrompts(config));
+          registerPromptCommands(resolveCachedPrompts(config, cache));
         }
         deliverLargeDirectToolsAdvisory(ctx, config, directResult.specs);
         if (generation !== lifecycleGeneration || !owner.isActive() || currentOwner !== owner) return;
@@ -1878,6 +1889,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
 
   pi.on("session_shutdown", async () => {
     sessionCtx = null;
+    idleConfig = undefined;
     releaseSdkWarnings?.();
     releaseSdkWarnings = undefined;
     ++lifecycleGeneration;
@@ -2552,6 +2564,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
 
     if (provisional) {
       try {
+        const { withFileMutationQueue } = await import("@earendil-works/pi-coding-agent");
         await withFileMutationQueue(destination, async () => {
           signal?.throwIfAborted();
           installOwner?.throwIfInactive();
@@ -2711,6 +2724,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
     const approvedButFailed = (message: string) => `The script tool was approved, but could not be saved: ${message}`;
     let changed: string | undefined;
     try {
+      const { withFileMutationQueue } = await import("@earendil-works/pi-coding-agent");
       await withFileMutationQueue(configPath, async () => {
         throwIfStopped();
         // The operator approved the files as the summary showed them.

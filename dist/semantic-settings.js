@@ -1,4 +1,4 @@
-import { isServerDisabled } from "./types.js";
+import { isServerDisabled } from "./adapter-types.js";
 const DEFAULTS = { enabled: true, candidateLimit: 127, minProbability: 0.2 };
 const ACCEPTED_KEYS = new Set(["allowedServers", "model", "candidateLimit", "minProbability"]);
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;

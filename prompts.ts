@@ -4,8 +4,8 @@ import type {
   PromptMessage,
 } from "@modelcontextprotocol/client";
 import type { McpExtensionState } from "./state.ts";
-import { isServerDisabled, type McpConfig, type PromptMetadata } from "./types.ts";
-import { formatPromptCommandName } from "./types.ts";
+import { isServerDisabled, type McpConfig, type PromptMetadata } from "./adapter-types.ts";
+import { formatPromptCommandName } from "./adapter-types.ts";
 import { isServerCacheValid, loadMetadataCache, reconstructPromptMetadata } from "./metadata-cache.ts";
 import { logger } from "./logger.ts";
 import { truncateAtWord } from "./utils.ts";
@@ -15,8 +15,7 @@ import { truncateAtWord } from "./utils.ts";
  * time. Mirrors `resolveDirectTools`: reads the persistent metadata cache so
  * commands are available before any server connects.
  */
-export function resolveCachedPrompts(config: McpConfig): PromptMetadata[] {
-  const cache = loadMetadataCache();
+export function resolveCachedPrompts(config: McpConfig, cache = loadMetadataCache()): PromptMetadata[] {
   if (!cache?.servers) return [];
 
   const prefix = config.settings?.toolPrefix ?? "server";

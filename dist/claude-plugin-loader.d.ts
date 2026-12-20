@@ -1,4 +1,4 @@
-import { type ClaudePluginConfig, type McpConfig, type ServerEntry } from "./types.ts";
+import { type ClaudePluginConfig, type McpConfig, type ServerEntry } from "./adapter-types.ts";
 export interface ClaudePluginBundleResult {
     mcpServers: Record<string, ServerEntry>;
     skillPaths: string[];
