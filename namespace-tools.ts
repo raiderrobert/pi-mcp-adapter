@@ -1,6 +1,6 @@
 import type { AgentToolResult, ExtensionAPI, ToolInfo } from "@earendil-works/pi-coding-agent";
 import type { NestedCallHandOff } from "./proxy-modes.ts";
-import { Type } from "typebox";
+import { namespaceParameters as parameters } from "./registration-fields.ts";
 import type { McpExtensionState } from "./state.ts";
 import { isServerDisabled, type McpConfig } from "./adapter-types.ts";
 import { isServerCacheValid, type MetadataCache } from "./metadata-cache.ts";
@@ -71,7 +71,7 @@ function filterCollidingNamespaceProxyTools(candidates: NamespaceProxySpec[]): N
   });
 }
 
-function resolveNamespaceProxyTools(
+export function resolveNamespaceProxyTools(
   config: McpConfig | null,
   cache: MetadataCache | null,
   envOverride: DirectToolSelectorOverride | null,
@@ -175,13 +175,6 @@ function namespaceExecute(
   };
 }
 
-const parameters = Type.Object({
-  tool: Type.String({ description: "Underlying MCP tool name to call on this server." }),
-  args: Type.Optional(Type.Object({}, {
-    additionalProperties: true,
-    description: "Arguments for the underlying tool. When mcp is available, use mcp({ search: '...' }) to inspect schemas; for unique names use mcp({ describe: 'tool_name' }) with the exact tool name returned by search.",
-  })),
-});
 
 export interface SyncNamespaceProxyToolsInput {
   config: McpConfig | null;

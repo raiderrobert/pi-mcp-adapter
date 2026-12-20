@@ -2,7 +2,7 @@
 import { chmodSync, existsSync, lstatSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { parse as parseToml } from "smol-toml";
+import { createRequire } from "node:module";
 import stripJsonComments from "strip-json-comments";
 import { getAgentPath, getConfigDirName } from "./agent-dir.js";
 import { getAgentPluginSummaries, loadAgentPluginConfigs } from "./agent-plugin-loader.js";
@@ -1076,7 +1076,10 @@ function resolveImportCandidates(importKind, cwd) {
 }
 function readImportedConfig(path) {
     const raw = readFileSync(path, "utf-8");
-    return path.endsWith(".toml") ? parseToml(stripUtf8Bom(raw)) : parseJsonWithComments(raw);
+    if (!path.endsWith(".toml"))
+        return parseJsonWithComments(raw);
+    const { parse } = createRequire(import.meta.url)("smol-toml");
+    return parse(stripUtf8Bom(raw));
 }
 function loadImportedConfig(importKind, cwd, warningPrefix) {
     if (importKind === "opencode") {

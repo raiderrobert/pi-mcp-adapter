@@ -437,7 +437,7 @@ function findLivePromptMetadata(
   return state.promptMetadata?.get(serverName)?.find(p => p.originalName === originalName);
 }
 
-function buildCommandDescription(metadata: PromptMetadata): string {
+export function buildCommandDescription(metadata: PromptMetadata): string {
   const base = metadata.description || metadata.title || `MCP prompt from ${metadata.serverName}`;
   return truncateAtWord(`MCP: ${base}`, 120) || `MCP prompt from ${metadata.serverName}`;
 }

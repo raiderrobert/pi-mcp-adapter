@@ -45,7 +45,8 @@
     "pi-mcp-adapter": "cli.js"
   },
   "scripts": {
-    "build:public": "tsc -p tsconfig.public.json",
+    "build:public": "tsc -p tsconfig.public.json && npm run build:startup",
+    "build:startup": "node scripts/build-startup.mjs",
     "build:app-bridge": "node scripts/build-app-bridge.mjs",
     "prepack": "npm run build:public",
     "typecheck": "tsc --noEmit",
@@ -76,13 +77,18 @@
   ],
   "pi": {
     "extensions": [
-      "./index.ts"
+      "./bootstrap.ts"
     ],
     "video": "https://github.com/nicobailon/pi-mcp-adapter/raw/refs/heads/main/pi-mcp.mp4"
   },
   "files": [
     "cli.js",
     "agent-dir.ts",
+    "bootstrap.ts",
+    "startup.bundle.js",
+    "startup.bundle.d.ts",
+    "startup-support.ts",
+    "registration-fields.ts",
     "index.ts",
     "error-signal.ts",
     "state.ts",

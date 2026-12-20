@@ -8,8 +8,7 @@ import { isServerDisabled, type CachedTool, type DirectToolSpec, type McpAdapter
 import type { McpOAuthRuntime } from "./mcp-auth-flow.ts";
 import type { NestedCallHandOff } from "./proxy-modes.ts";
 import type { ExtractField } from "./extraction.ts";
-import { Type } from "typebox";
-import type { TSchema } from "typebox";
+import { commandCompletions, gatewayActionList, gatewayParameters, piDeferredToolFields } from "./registration-fields.ts";
 import { cloneMcpConfig, discoverConfiguredClaudePluginSkills, getLegacyMcpMigrationNotices, getPiGlobalConfigPath, getPiMcpAuthPath, getProjectConfigPath, getProjectPiConfigPath, isExclusiveConfigMode, loadMcpConfig, loadMcpConfigWithSources, resolveConfiguredClaudePluginMcp, setPiMcpConfigEnabled, translatePiMcpServer, writeProjectServerDisabledOverride, writeSharedServerEntry } from "./config.ts";
 import { approveProjectScriptTool, approveProjectServer, describeBlockedScriptTool, excludeProjectServersAtLoadTime, hasProjectScriptToolDefinitions, hasProjectServerDefinitions, loadedScriptToolIssues } from "./project-server-trust.ts";
 import { isExtractionConfigured } from "./extraction-settings.ts";
@@ -230,24 +229,6 @@ async function awaitWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Prom
   }
 }
 
-// TypeBox 1.x annotates raw objects passed to Type.Optional with an enumerable
-// "~optional" key that survives serialization into provider tool schemas (Gemini
-// rejects it with 400 INVALID_ARGUMENT). Prefer a real Type.Number schema; fall
-// back to a plain raw schema for host TypeBox shims that omit Type.Number, since
-// a property left out of `required` is optional by default.
-function optionalNumber(options: { minimum?: number; description: string }): TSchema {
-  const number = (Type as { Number?: (opts: typeof options) => TSchema }).Number;
-  return typeof number === "function"
-    ? Type.Optional(number(options))
-    : ({ type: "number", ...options } as TSchema);
-}
-
-// The `mcp` actions the gateway handles, as the schema describes them and an unknown action's error lists them.
-function gatewayActionList(allowScriptToolSave: boolean): string {
-  return allowScriptToolSave
-    ? "'install', 'ui-messages', 'auth-start', 'auth-complete', or 'save-script'"
-    : "'install', 'ui-messages', 'auth-start', or 'auth-complete'";
-}
 
 function parseEnvDirectToolOverride(raw: string | undefined): string[] | undefined {
   return raw?.split(",").map(s => s.trim()).filter(Boolean);
@@ -261,7 +242,7 @@ function resolveNamespaceEnvOverride(
   return selectors ? parseDirectToolSelectors(selectors) : null;
 }
 
-function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
+export function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions, resumeBootstrap = false) {
   // A supplied config was never read from a file, so its script tools are checked here, with
   // relative paths against the working directory, the same way a config file's are.
   const supplied = options.config !== undefined ? validateSuppliedScriptTools(cloneMcpConfig(options.config)) : undefined;
@@ -541,36 +522,6 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
     return piDeferredToolFields(spec, config, cache);
   }
 
-  // The fields Pi's built-in MCP registers its tools with (extensions/mcp/tools.js).
-  function piDeferredToolFields(spec: DirectToolSpec, config: McpConfig, cache: MetadataCache | null, cachedTools?: ReadonlyMap<string, CachedTool>): Record<string, unknown> {
-    const serverCache = cache?.servers[spec.serverName];
-    const tool = spec.resourceUri
-      ? undefined
-      : cachedTools ? cachedTools.get(spec.originalName) : serverCache?.tools?.find((candidate) => candidate.name === spec.originalName);
-    const description = config.mcpServers[spec.serverName]?.description?.trim();
-    const instructions = serverCache?.instructions;
-    const { title: _title, ...annotations } = tool?.annotations ?? {};
-    return {
-      exposure: "deferred",
-      namespace: {
-        name: namespaceProxyName(spec.serverName),
-        ...(description ? { description } : {}),
-        ...(instructions ? { instructions } : {}),
-      },
-      ...(Object.keys(annotations).length > 0 ? { annotations } : {}),
-      // Pi's createMcpResultSchema shape, which codemode renders as CallToolResult<T>.
-      outputSchema: {
-        type: "object",
-        properties: {
-          content: { type: "array", items: { type: "object" } },
-          ...(tool?.outputSchema !== undefined ? { structuredContent: tool.outputSchema } : {}),
-          isError: { type: "boolean" },
-          _meta: { type: "object" },
-        },
-        required: ["content"],
-      },
-    };
-  }
 
   function forgetReportedDirectToolName(serverName: string | undefined, toolName: string): void {
     if (!serverName) return;
@@ -1713,11 +1664,13 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
   });
 
   pi.on("session_start", async (_event, ctx) => {
+    const resumed = resumeBootstrap;
+    resumeBootstrap = false;
     sessionCtx = null;
     idleConfig = undefined;
     if (ctx.mode === "tui") releaseSdkWarnings ??= routeSdkWarningsToLog();
     // A host that embeds the adapter with its own config ships it inside another package; its users never installed this one.
-    if (options.config === undefined && options.configPath === undefined) {
+    if (!resumed && options.config === undefined && options.configPath === undefined) {
       void showUpgradeNotice(ctx).catch((error) => console.error(`MCP: failed to show the upgrade notice: ${formatTerminalError(error)}`));
     }
     sessionMigrationNotices = programmaticConfig
@@ -1728,7 +1681,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
     deliveredScriptToolIssues = new Set(sessionScriptToolIssues);
     sessionStartedOnce = true;
     if (ctx.hasUI) {
-      for (const notice of [...sessionMigrationNotices, ...sessionScriptToolIssues]) ctx.ui.notify(notice, "warning");
+      for (const notice of [...(resumed ? [] : sessionMigrationNotices), ...sessionScriptToolIssues]) ctx.ui.notify(notice, "warning");
     } else {
       for (const issue of sessionScriptToolIssues) console.warn(`MCP: ${issue}`);
     }
@@ -1736,7 +1689,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
     searchActivatedTools.clear();
     holdLazyToolsInactive();
     const generation = ++lifecycleGeneration;
-    largeDirectToolsAdvisoryDelivered = false;
+    largeDirectToolsAdvisoryDelivered = resumed;
     const previousState = state;
     const previousOwner = currentOwner;
     const previousOAuthRuntime = currentOAuthRuntime;
@@ -1819,7 +1772,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
           serverCount - enabledServerCount,
           0,
         );
-        const theme = ctx.ui?.theme;
+        const theme = ctx.hasUI ? ctx.ui?.theme : undefined;
         const styledStatus = formattedStatus !== undefined && typeof theme?.fg === "function"
           ? theme.fg("accent", formattedStatus)
           : formattedStatus;
@@ -2063,72 +2016,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
 
   const registerMcpCommand = (commandName: string) => pi.registerCommand(commandName, {
     description: "Show MCP server status",
-    getArgumentCompletions: (prefix: string) => {
-      const normalized = prefix.trimStart();
-      const argumentMatch = normalized.match(/^(\S+)\s+(.*)$/);
-      if (!argumentMatch) {
-        const subcommands = [
-          { value: "reconnect", label: "reconnect — Reconnect servers" },
-          { value: "tools", label: "tools — List all tools" },
-          { value: "prompts", label: "prompts — List all MCP prompts" },
-          { value: "tasks", label: "tasks — List and stop background MCP tasks" },
-          { value: "setup", label: "setup — Configure MCP servers" },
-          { value: "semantic", label: "semantic setup — Choose which servers semantic search may use" },
-          { value: "edit", label: "edit — Edit .mcp.json or the global config" },
-          { value: "logout", label: "logout — Clear server credentials" },
-          { value: "token", label: "token — Manage stored bearer tokens" },
-          { value: "disable", label: "disable — Disable a server" },
-          { value: "enable", label: "enable — Enable a server" },
-          { value: "status", label: "status — Show server status" },
-        ].filter(({ value }) => value.startsWith(normalized));
-        return subcommands.length > 0 ? subcommands : null;
-      }
-
-      const [, subcommand, argumentPrefix] = argumentMatch;
-      if (subcommand === "semantic") {
-        return "setup".startsWith((argumentPrefix ?? "").trimStart())
-          ? [{ value: "semantic setup", label: "setup — Choose which servers semantic search may use" }]
-          : null;
-      }
-      if (subcommand === "tasks") {
-        const taskArguments = (argumentPrefix ?? "").trimStart();
-        const stopMatch = taskArguments.match(/^stop\s+(.*)$/);
-        if (!stopMatch) {
-          return "stop".startsWith(taskArguments) ? [{ value: "tasks stop ", label: "stop — Stop a background MCP task" }] : null;
-        }
-        const keyPrefix = stopMatch[1] ?? "";
-        const tasks = (state?.backgroundTasks?.list() ?? [])
-          .filter(task => task.key.startsWith(keyPrefix))
-          .map(task => ({ value: `tasks stop ${task.key}`, label: `${task.key} (${task.tool})` }));
-        return tasks.length > 0 ? tasks : null;
-      }
-      if (
-        (subcommand !== "reconnect" && subcommand !== "logout" && subcommand !== "disable" && subcommand !== "enable" && subcommand !== "token")
-        || argumentPrefix === undefined
-      ) return null;
-
-      const completionConfig = state?.config ?? earlyConfig;
-      if (subcommand === "token") {
-        const tokenMatch = argumentPrefix.trimStart().match(/^(set|remove|status)\s+(.*)$/);
-        if (!tokenMatch) {
-          const actions = ["set", "remove", "status"]
-            .filter(action => action.startsWith(argumentPrefix.trimStart()))
-            .map(action => ({ value: `token ${action} `, label: `${action} — Bearer token ${action}` }));
-          return actions.length > 0 ? actions : null;
-        }
-        const action = tokenMatch[1] ?? "";
-        const serverPrefix = tokenMatch[2] ?? "";
-        const servers = Object.keys(completionConfig.mcpServers)
-          .filter(serverName => serverName.startsWith(serverPrefix.trimStart()))
-          .map(serverName => ({ value: `token ${action} ${serverName}`, label: serverName }));
-        return servers.length > 0 ? servers : null;
-      }
-
-      const servers = Object.keys(completionConfig.mcpServers)
-        .filter((serverName) => serverName.startsWith(argumentPrefix.trimStart()))
-        .map((serverName) => ({ value: `${subcommand} ${serverName}`, label: serverName }));
-      return servers.length > 0 ? servers : null;
-    },
+    getArgumentCompletions: (prefix: string) => commandCompletions(prefix, earlyConfig, state),
     handler: async (args, ctx) => {
       let commandOwner = currentOwner;
       const commandReload = typeof ctx.reload === "function" ? ctx.reload.bind(ctx) : async () => {};
@@ -2783,34 +2671,7 @@ function installMcpAdapter(pi: ExtensionAPI, options: McpAdapterOptions) {
       promptSnippet: "MCP gateway — install by URL, status, search, describe, auth, and single MCP tool calls",
       renderShell: toolRenderShell,
       renderCall: createMcpProxyToolCallRenderer(toolRenderOptions),
-      parameters: Type.Object({
-        tool: Type.Optional(Type.String({ description: "Tool name to call (e.g., 'xcodebuild_list_sims')" })),
-        args: Type.Optional(Type.Union([
-          Type.String({ description: "Arguments as a JSON string (e.g., '{\"key\": \"value\"}')" }),
-          Type.Object({}, {
-            additionalProperties: true,
-            description: 'Arguments as a JSON object (e.g., { "key": "value" })',
-          }),
-        ], { description: "Tool arguments as a JSON object, or as a JSON string encoding one" })),
-        ...(extraction ? { extract: Type.Optional(Type.Object({}, {
-          additionalProperties: true,
-          description: 'With tool: return only these typed values from its result instead of the whole text, e.g. { total: "number", due: { type: "date", description: "Payment due date" } }. Types: text, number, integer, date, time, datetime, duration.<unit>, list, list.number, list.date. The full result is saved to a file.',
-        })) } : {}),
-        connect: Type.Optional(Type.String({ description: "Server name to connect (lazy connect + metadata refresh)" })),
-        describe: Type.Optional(Type.String({ description: "Tool name to describe (shows parameters)" })),
-        instructions: Type.Optional(Type.String({ description: "Server name to show that server's usage instructions" })),
-        search: Type.Optional(Type.String({ description: "Search tools by name/description" })),
-        searchMode: Type.Optional(Type.String({ enum: ["lexical", "semantic"], description: "Search backend (default: lexical; semantic ranks tools by meaning with a Pi classifier model)" })),
-        regex: Type.Optional(Type.Boolean({ description: "Treat search as regex (default: substring match)" })),
-        includeSchemas: Type.Optional(Type.Boolean({ description: "Include parameter schemas in search results (default: true)" })),
-        limit: optionalNumber({ minimum: 1, description: "Maximum search results to return (default: 12)" }),
-        offset: optionalNumber({ minimum: 0, description: "Search result offset (default: 0)" }),
-        server: Type.Optional(Type.String({ description: "Server name: filters searches, disambiguates calls and describe operations, and optionally names an install" })),
-        action: Type.Optional(Type.String({ description: `Action: ${gatewayActionList(allowScriptToolSave)}` })),
-        url: Type.Optional(Type.String({ description: "MCP endpoint URL for action: 'install'" })),
-        target: Type.Optional(Type.String({ description: "Install target: 'global' (default) or 'project'" })),
-        cancelTask: Type.Optional(Type.String({ description: "Stop a background MCP task by its <server>/<taskId> key" })),
-      }),
+      parameters: gatewayParameters(allowScriptToolSave, extraction),
       renderResult: renderMcpToolResult,
       ...reachesAllTools,
       async execute(toolCallId: string, params: {
