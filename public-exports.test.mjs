@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -131,9 +131,17 @@ test("public config loads scriptTools in plain Node, and the types export Script
     assert.deepEqual(JSON.parse(result.stdout), {
       close_stale: { description: "Close stale issues", file: path.join(fixtureRoot, "close-stale.js") },
     });
-    const types = await readFile(path.join(fixtureRoot, "node_modules", "pi-mcp-adapter", "dist", "types.d.ts"), "utf8");
-    assert.match(types, /export interface ScriptToolDefinition \{/);
-    assert.match(types, /scriptTools\?: Record<string, ScriptToolDefinition>;/);
+    await writeFile(path.join(fixtureRoot, "consumer.mts"), [
+      'import type { McpConfig, ScriptToolDefinition } from "pi-mcp-adapter/types";',
+      'const tool: ScriptToolDefinition = { description: "Close stale issues", file: "close-stale.js" };',
+      'const config: McpConfig = { mcpServers: {}, scriptTools: { close_stale: tool } };',
+      'const scripts: Record<string, ScriptToolDefinition> | undefined = config.scriptTools;',
+    ].join("\n"));
+    const types = spawnSync(process.execPath, [
+      path.resolve("node_modules/typescript/bin/tsc"),
+      "--strict", "--noEmit", "--skipLibCheck", "--module", "NodeNext", "consumer.mts",
+    ], { cwd: fixtureRoot, encoding: "utf8" });
+    assert.equal(types.status, 0, `${types.stdout}\n${types.stderr}`);
   } finally {
     await rm(fixtureRoot, { recursive: true, force: true });
   }

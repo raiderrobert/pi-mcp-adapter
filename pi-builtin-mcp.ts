@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { SettingsManager } from "@earendil-works/pi-coding-agent";
+import type { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { getAgentDir } from "./agent-dir.ts";
 import { loadOnboardingState, updateOnboardingState } from "./onboarding-state.ts";
 
@@ -13,6 +13,7 @@ const ADAPTER_VERSION: string = JSON.parse(readFileSync(new URL("./package.json"
  */
 export async function turnOffPiBuiltinMcp(): Promise<boolean> {
   if (loadOnboardingState().piBuiltinMcpHandledVersion === ADAPTER_VERSION) return false;
+  const { SettingsManager } = await import("@earendil-works/pi-coding-agent");
   const settings = SettingsManager.create(process.cwd(), getAgentDir(), { projectTrusted: false });
   throwSettingsError(settings);
   const extensions = settings.getGlobalSettings().extensions ?? [];

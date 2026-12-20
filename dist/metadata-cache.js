@@ -1,11 +1,11 @@
 // metadata-cache.ts - Persistent MCP metadata cache
-import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
+import { existsSync, statSync, readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { getAgentPath } from "./agent-dir.js";
 import { createHash } from "node:crypto";
 import { isBuiltInAgentPlugin } from "./agent-plugin-provenance.js";
 import { getToolUiResourceUri } from "./ui-app-bridge-helpers.js";
-import { createToolSelectorCandidateIndex, EXECUTOR_APP_TOOL_CAP, formatPromptCommandName, formatToolName, getToolNameCandidates, isServerDisabled, isToolAllowed, resolveToolPrefix, resolveUniqueNameOwnership } from "./types.js";
+import { createToolSelectorCandidateIndex, EXECUTOR_APP_TOOL_CAP, formatPromptCommandName, formatToolName, getToolNameCandidates, isServerDisabled, isToolAllowed, resolveToolPrefix, resolveUniqueNameOwnership } from "./adapter-types.js";
 import { resourceNameToToolName } from "./resource-tools.js";
 import { extractToolAnnotations, extractToolUiStreamMode, interpolateEnvRecord, interpolateEnvVars, resolveBearerToken, resolveConfigPath, resolveServerUrl, stableStringify, } from "./utils.js";
 import { extractUiToolVisibility, isUiToolVisibleToModel } from "./ui-tool-visibility.js";
@@ -13,11 +13,25 @@ const CACHE_VERSION = 1;
 export function getMetadataCachePath() {
     return getAgentPath("mcp-cache.json");
 }
-export function loadMetadataCache() {
+export function loadMetadataCache(startup) {
+    if (startup && !Object.values(startup.config.mcpServers).some(entry => !isServerDisabled(entry))) {
+        return { version: CACHE_VERSION, servers: {} };
+    }
     const cachePath = getMetadataCachePath();
     if (!existsSync(cachePath))
         return null;
     try {
+        let key;
+        if (startup) {
+            const stat = statSync(cachePath, { bigint: true });
+            key = `${cachePath}:${stat.dev}:${stat.ino}:${stat.ctimeNs}:${stat.mtimeNs}:${stat.size}`;
+            const previous = startup.previous;
+            if (previous?.key === key) {
+                const cache = previous.cache.deref();
+                if (cache)
+                    return cache;
+            }
+        }
         const raw = JSON.parse(readFileSync(cachePath, "utf-8"));
         if (!raw || typeof raw !== "object")
             return null;
@@ -25,6 +39,8 @@ export function loadMetadataCache() {
             return null;
         if (!raw.servers || typeof raw.servers !== "object")
             return null;
+        if (startup && key)
+            startup.previous = { key, cache: new WeakRef(raw) };
         return raw;
     }
     catch {

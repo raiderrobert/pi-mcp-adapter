@@ -1,5 +1,5 @@
 import { type AgentPluginSummary } from "./agent-plugin-loader.ts";
-import { type HostConfigDiscovery, type McpConfig, type ServerEntry, type ImportKind, type ScriptToolDefinition, type ServerProvenance } from "./types.ts";
+import { type HostConfigDiscovery, type McpConfig, type ServerEntry, type ImportKind, type ScriptToolDefinition, type ServerProvenance } from "./adapter-types.ts";
 export interface KnownServerPreset {
     id: string;
     name: string;

@@ -61,7 +61,7 @@ async function withPiSession(
       cwd,
       agentDir,
       settingsManager,
-      additionalExtensionPaths: [resolve("index.ts")],
+      additionalExtensionPaths: [resolve("bootstrap.ts")],
       extensionFactories: [(pi) => {
         activeTools = () => pi.getActiveTools();
         pi.events.on(MCP_TOOL_APPROVAL_REQUEST_EVENT, (request: McpToolApprovalRequest) => {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { getAgentPath } from "./agent-dir.js";
-import { isServerDisabled } from "./types.js";
+import { isServerDisabled } from "./adapter-types.js";
 const APPROVALS_VERSION = 1;
 const APPROVALS_FILE = "mcp-project-approvals.json";
 const DENY_PROJECT_SERVER = "Don't allow";

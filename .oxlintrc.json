@@ -14,7 +14,8 @@
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
     "**/dist/**",
-    "app-bridge.bundle.js"
+    "app-bridge.bundle.js",
+    "startup.bundle.js"
   ],
   "jsPlugins": [
     { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" }

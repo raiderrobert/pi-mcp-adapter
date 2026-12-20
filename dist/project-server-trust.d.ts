@@ -1,6 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { LoadedMcpConfig } from "./config.ts";
-import { type McpConfig, type ProjectServerBlock, type ProjectServerBlockReason, type ScriptToolDefinition, type ServerDefinition } from "./types.ts";
+import { type McpConfig, type ProjectServerBlock, type ProjectServerBlockReason, type ScriptToolDefinition, type ServerDefinition } from "./adapter-types.ts";
 export interface ProjectTrustResult {
     config: McpConfig;
     blockedServers: Map<string, ProjectServerBlock>;

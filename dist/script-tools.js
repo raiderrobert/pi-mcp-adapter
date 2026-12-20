@@ -1,9 +1,7 @@
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { normalizeDirectToolInputSchema } from "./utils.js";
-// typebox is a peer that only Pi's loader supplies: `pi install` leaves it out, so the doctor CLI,
-// which loads configs outside Pi, can't import it. There the inputSchema check below is skipped.
-const Check = await import("typebox/value").then((module) => module.Check, (error) => {
+const Check = typeof MCP_REGISTRATION_ONLY !== "undefined" && MCP_REGISTRATION_ONLY ? undefined : await import("typebox/value").then((module) => module.Check, (error) => {
     if (error.code === "ERR_MODULE_NOT_FOUND")
         return undefined;
     throw error;

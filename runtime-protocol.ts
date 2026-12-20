@@ -73,7 +73,7 @@ const reserved = new Set([
 ]);
 const record = (value: unknown): value is Record<string, any> =>
   !!value && typeof value === "object" && !Array.isArray(value);
-function validate(raw: McpProtocolDefinition): McpProtocolDefinition {
+export function validateProtocol(raw: McpProtocolDefinition): McpProtocolDefinition {
   if (
     !record(raw) ||
     typeof raw.namespace !== "string" ||
@@ -264,7 +264,7 @@ export function createProtocolSession(
   owner: AbortSignal,
   definition: McpProtocolDefinition,
 ): McpProtocolSession {
-  const spec = validate(definition);
+  const spec = validateProtocol(definition);
   if (owner.aborted || connection.status !== "connected")
     throw new Error("MCP connection is unavailable");
   const router = routerFor(connection);
@@ -447,7 +447,7 @@ export function registerProtocolBridge(
     try {
       if (request.version !== 1)
         throw new Error("Invalid MCP protocol registration version");
-      const definition = validate(request.definition);
+      const definition = validateProtocol(request.definition);
       if (registrations.has(definition.namespace))
         throw new Error(
           `MCP protocol already registered: ${definition.namespace}`,

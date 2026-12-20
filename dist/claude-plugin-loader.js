@@ -1,6 +1,6 @@
 import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
-import { formatServerNamespace } from "./types.js";
+import { formatServerNamespace } from "./adapter-types.js";
 import { parseJsonWithComments } from "./utils.js";
 export function loadClaudePluginBundles(plugins, cwd, validateConfig, components) {
     const mcpServers = {};

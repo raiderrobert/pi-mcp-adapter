@@ -5,7 +5,7 @@ import {
   type McpConfig,
   type ServerCacheEntry,
   type ServerEntry,
-} from "../types.ts";
+} from "../adapter-types.ts";
 import { buildProxyDescription, resolveDirectTools } from "../direct-tools.ts";
 import { resolveDeferredToolSpecs } from "../deferred-tool-surface.ts";
 import { computeServerHash, createCachedToolSelectorCandidateIndex, reconstructToolMetadata } from "../metadata-cache.ts";
@@ -15,8 +15,8 @@ import { buildToolMetadata } from "../tool-metadata.ts";
 // every conflicting-candidate set ultimately flows through
 // `getToolNameCandidates`, asserting it is never invoked is a deterministic
 // proof that the O(tools²) scan was skipped (not merely fast).
-vi.mock("../types.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../types.ts")>();
+vi.mock("../adapter-types.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../adapter-types.ts")>();
   return {
     ...actual,
     getToolNameCandidates: vi.fn(actual.getToolNameCandidates),

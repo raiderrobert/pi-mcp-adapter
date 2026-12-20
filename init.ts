@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { McpExtensionState } from "./state.ts";
-import { formatToolName, isServerDisabled, resolveToolPrefix, type McpAdapterOptions, type PromptMetadata, type ServerEntry, type ToolMetadata, type ToolSelectorCandidateIndex } from "./types.ts";
+import { formatToolName, isServerDisabled, resolveToolPrefix, type McpAdapterOptions, type McpConfig, type PromptMetadata, type ServerEntry, type ToolMetadata, type ToolSelectorCandidateIndex } from "./types.ts";
 import { cloneMcpConfig, loadMcpConfig, resolveConfiguredClaudePluginMcp } from "./config.ts";
 import { applyProjectServerTrustToConfig, describeBlockedScriptTool, describeProjectServerBlock, excludeProjectServersAtLoadTime, loadedScriptToolIssues, type ProjectTrustResult } from "./project-server-trust.ts";
 import { ConsentManager } from "./consent-manager.ts";
@@ -112,6 +112,7 @@ export function isTuiMode(ctx: Pick<ExtensionContext, "hasUI" | "mode">): boolea
 }
 
 type McpInitializationOptions = McpAdapterOptions & {
+  loadedConfig?: McpConfig;
   oauthRuntime?: McpOAuthRuntime;
   statusEvents?: McpExtensionState["statusEvents"];
   onProjectTrustResolved?: () => void;
@@ -159,7 +160,7 @@ export async function initializeMcp(
   }
   const ui = rawUi ? createOwnedUi(rawUi, owner) : undefined;
   const runtimeSignal = combineAbortSignals(owner.signal, initialSignal);
-  const loadedConfig = options.config === undefined ? loadMcpConfig(configPath, cwd) : undefined;
+  const loadedConfig = options.config === undefined ? options.loadedConfig ?? loadMcpConfig(configPath, cwd) : undefined;
   const trustResult: ProjectTrustResult = loadedConfig === undefined
     ? { config: resolveConfiguredClaudePluginMcp(cloneMcpConfig(options.config!), cwd), blockedServers: new Map() }
     : options.excludeProjectServers

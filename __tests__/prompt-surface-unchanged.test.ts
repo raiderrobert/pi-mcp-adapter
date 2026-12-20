@@ -28,7 +28,7 @@ async function promptSurface(agentDir: string, cwd: string, directTools: string 
     const settingsManager = SettingsManager.inMemory();
     const loader = new DefaultResourceLoader({
       cwd, agentDir, settingsManager,
-      additionalExtensionPaths: [resolve("index.ts")],
+      additionalExtensionPaths: [resolve("bootstrap.ts")],
       extensionFactories: [createCodemodeExtension()],
     });
     await loader.reload();

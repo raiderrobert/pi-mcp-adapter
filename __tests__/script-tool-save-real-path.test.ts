@@ -16,7 +16,7 @@ import { toolErrorOverride } from "../error-signal.ts";
 import { applyProjectServerTrust } from "../project-server-trust.ts";
 
 type Session = Awaited<ReturnType<typeof createAgentSession>>["session"];
-type Ui = { select: ReturnType<typeof vi.fn>; editor: ReturnType<typeof vi.fn>; notify: ReturnType<typeof vi.fn> };
+type Ui = { select: ReturnType<typeof vi.fn>; editor: ReturnType<typeof vi.fn>; notify: ReturnType<typeof vi.fn>; setStatus: ReturnType<typeof vi.fn> };
 interface Fixture { session: Session; ui: Ui; agentDir: string; cwd: string; configPath: string; scriptPath: string; registerForeignTool: (name: string) => void }
 
 const CODE = 'return "hello " + input.who;';
@@ -66,6 +66,7 @@ async function withSession(
       select: vi.fn(async (_title: string, options: string[]) => options[1]),
       editor: vi.fn(async (_title: string, prefill: string) => prefill),
       notify: vi.fn(),
+      setStatus: vi.fn(),
     };
     if (options.mode !== "print") session.extensionRunner.setUIContext(ui as never, "tui");
     await vi.waitFor(() => expect(session!.getAllTools().map(tool => tool.name)).toContain("mcp"), { timeout: 10_000 });
